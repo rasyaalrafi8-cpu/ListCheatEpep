@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Rasya Store</title>
+<title>Rasya Store — Panel Free Fire</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -489,15 +489,15 @@ footer strong{color:#c084fc}
 
 <body class="intro-active">
 
-<!-- ============ AUDIO (AUTOPLAY, LOOP, TIDAK BISA DI-MUTE) ============ -->
-<audio id="bg-music" src="https://l.top4top.io/m_39539lzmr0.mp3" loop preload="auto" autoplay></audio>
+<!-- ============ AUDIO (AUTOPLAY PAKSA, LOOP, ANTI-MUTE) ============ -->
+<audio id="bg-music" src="https://l.top4top.io/m_39539lzmr0.mp3" loop preload="auto" autoplay playsinline></audio>
 
 <!-- ============ PS2 WELCOME INTRO ============ -->
 <div id="ps2-intro" aria-hidden="true">
   <div class="ps2-ring"></div>
   <div class="ps2-wave" id="wave"></div>
   <div class="ps2-content">
-    <div class="ps2-logo">Welcome To Website </div>
+    <div class="ps2-logo">Welcome Website </div>
     <div class="ps2-welcome">RasyaStore</div>
     <div class="ps2-sub">Panel Free Fire</div>
   </div>
@@ -631,53 +631,87 @@ footer strong{color:#c084fc}
 })();
 
 /* ============================================================
-   2. AUDIO: AUTOPLAY, LOOP, TIDAK BISA DI-MUTE
+   2. AUDIO: AUTOPLAY PAKSA TANPA INTERAKSI + ANTI-MUTE + LOOP
    ============================================================ */
-(function forceAudio(){
+(function forceAudioNoClick(){
   const audio = document.getElementById('bg-music');
   if(!audio) return;
 
-  // Pastikan loop & volume maksimal
   audio.loop = true;
   audio.volume = 1;
+  audio.muted = false;
+  audio.controls = false;
 
-  // Coba autoplay langsung
+  /* ---------- Strategi 1: coba play() langsung ---------- */
   const tryPlay = () => {
     const p = audio.play();
     if(p && p.catch){
       p.catch(() => {
-        // Autoplay diblokir browser → tunggu interaksi pertama user
-        const unlock = () => {
-          audio.play().catch(()=>{});
-          audio.muted = false;
-          audio.volume = 1;
-          document.removeEventListener('click', unlock);
-          document.removeEventListener('touchstart', unlock);
-          document.removeEventListener('keydown', unlock);
-        };
-        document.addEventListener('click', unlock, { once:true });
-        document.addEventListener('touchstart', unlock, { once:true });
-        document.addEventListener('keydown', unlock, { once:true });
+        unlockWithAudioContext();
+        bindWeakInteractions();
       });
     }
   };
+
+  /* ---------- Strategi 2: AudioContext unlock ---------- */
+  function unlockWithAudioContext(){
+    try{
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if(!Ctx) return;
+      const ctx = new Ctx();
+      if(ctx.state === 'suspended') ctx.resume().catch(()=>{});
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+      setTimeout(() => { audio.play().catch(()=>{}); }, 150);
+    }catch(e){}
+  }
+
+  /* ---------- Strategi 3: event "lemah" yang lolos kebijakan ---------- */
+  function bindWeakInteractions(){
+    const weakEvents = [
+      'mousemove','touchmove','scroll','wheel','keydown',
+      'pointermove','pointerdown','touchstart','click',
+      'focus','visibilitychange'
+    ];
+    const tryUnlock = () => {
+      audio.muted = false;
+      audio.volume = 1;
+      audio.play().catch(()=>{});
+    };
+    weakEvents.forEach(evt => {
+      document.addEventListener(evt, tryUnlock, { once:true, passive:true });
+      window.addEventListener(evt, tryUnlock, { once:true, passive:true });
+    });
+  }
+
+  /* ---------- Coba play pertama kali ---------- */
   tryPlay();
 
-  // Cegah mute: paksa muted=false & volume=1 setiap kali berubah
+  /* ---------- Coba ulang saat load & DOM ready ---------- */
+  window.addEventListener('load', () => { audio.play().catch(()=>{}); });
+  document.addEventListener('DOMContentLoaded', () => { audio.play().catch(()=>{}); });
+
+  /* ---------- Paksa unmute & play terus-menerus ---------- */
   const enforce = () => {
-    if(audio.muted){ audio.muted = false; }
-    if(audio.volume < 1){ audio.volume = 1; }
-    if(audio.paused){ audio.play().catch(()=>{}); }
+    if(audio.muted) audio.muted = false;
+    if(audio.volume < 1) audio.volume = 1;
+    if(audio.paused) audio.play().catch(()=>{});
   };
 
   audio.addEventListener('volumechange', enforce);
   audio.addEventListener('pause', enforce);
-  audio.addEventListener('ended', () => { audio.currentTime = 0; audio.play().catch(()=>{}); });
+  audio.addEventListener('ended', () => {
+    audio.currentTime = 0;
+    audio.play().catch(()=>{});
+  });
 
-  // Jaga-jaga: cek berkala (jika user coba mute lewat devtools/console)
-  setInterval(enforce, 1000);
+  /* ---------- Loop cek tiap 500ms (agresif) ---------- */
+  setInterval(enforce, 500);
 
-  // Blokir klik kanan pada audio (jika ada kontrol bawaan)
+  /* ---------- Blokir kontrol audio bawaan ---------- */
   audio.addEventListener('contextmenu', e => e.preventDefault());
 })();
 
